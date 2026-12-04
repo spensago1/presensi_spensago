@@ -66,20 +66,36 @@
 
     /* Animasi Scan Laser */
     @keyframes scanline {
-      0% { top: 5%; }
-      50% { top: 90%; }
-      100% { top: 5%; }
+      0% { top: 4%; }
+      50% { top: 94%; }
+      100% { top: 4%; }
     }
     .scan-laser {
       position: absolute;
-      left: 5%;
-      right: 5%;
+      left: 3%;
+      right: 3%;
       height: 3px;
       background: linear-gradient(90deg, transparent, #3b82f6, #60a5fa, #3b82f6, transparent);
-      box-shadow: 0 0 12px #3b82f6;
+      box-shadow: 0 0 14px #3b82f6;
       animation: scanline 2.2s infinite ease-in-out;
       pointer-events: none;
       z-index: 20;
+    }
+
+    /* Styling Area Kamera Scanner Lebih Luas & Penuh */
+    #qr-reader {
+      width: 100% !important;
+      height: 100% !important;
+      border: none !important;
+    }
+    #qr-reader video {
+      width: 100% !important;
+      height: 100% !important;
+      object-fit: cover !important;
+      border-radius: 0.75rem;
+    }
+    #qr-shaded-region {
+      border-width: 28px !important;
     }
 
     /* Styling Print Khusus Laporan & Kartu Pelajar */
@@ -1292,8 +1308,8 @@
 
       container.innerHTML = `
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <!-- Kolom Kiri: Kamera Scanner -->
-          <div class="lg:col-span-7 space-y-4">
+          <!-- Kolom Kiri: Kamera Scanner (Diperluas menjadi 8 kolom & viewport lebih tinggi) -->
+          <div class="lg:col-span-8 space-y-4">
             <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
               <!-- Pengaturan Sesi & Tanggal -->
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1319,24 +1335,24 @@
                 </div>
               </div>
 
-              <!-- Viewport Kamera -->
-              <div class="relative bg-slate-900 rounded-2xl overflow-hidden aspect-video flex items-center justify-center border-2 border-slate-800">
+              <!-- Viewport Kamera Diperluas (Area Scan Lebih Lebar & Tinggi) -->
+              <div class="relative bg-slate-900 rounded-2xl overflow-hidden w-full h-[380px] sm:h-[460px] lg:h-[520px] flex items-center justify-center border-2 border-slate-800 shadow-inner">
                 <div id="qr-reader" class="w-full h-full"></div>
                 <div id="scanner-placeholder" class="absolute inset-0 flex flex-col items-center justify-center text-slate-400 p-6 text-center">
-                  <i data-lucide="camera" class="w-12 h-12 mb-2 text-slate-500"></i>
-                  <p class="text-sm font-semibold text-slate-300">Kamera Pemindai Belum Aktif</p>
-                  <p class="text-xs text-slate-400 mt-1 max-w-xs">Klik tombol "Nyalakan Kamera" di bawah atau gunakan input token/simulator QR untuk pengujian cepat.</p>
+                  <i data-lucide="camera" class="w-14 h-14 mb-3 text-slate-500"></i>
+                  <p class="text-base font-semibold text-slate-300">Kamera Pemindai Belum Aktif</p>
+                  <p class="text-xs text-slate-400 mt-1 max-w-md">Klik tombol "Nyalakan Kamera" di bawah untuk membuka area pemindaian layar lebar atau gunakan input token/simulator QR.</p>
                 </div>
                 <div id="scan-laser-line" class="scan-laser hidden"></div>
               </div>
 
               <!-- Tombol Kontrol Kamera -->
               <div class="flex flex-wrap items-center gap-3">
-                <button id="btn-start-cam" onclick="startScanner()" class="flex-1 py-2.5 px-4 rounded-xl bg-primary-600 hover:bg-primary-700 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-sm">
+                <button id="btn-start-cam" onclick="startScanner()" class="flex-1 py-3 px-4 rounded-xl bg-primary-600 hover:bg-primary-700 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-sm">
                   <i data-lucide="video" class="w-4 h-4"></i>
                   <span>Nyalakan Kamera</span>
                 </button>
-                <button id="btn-stop-cam" onclick="stopScanner()" class="hidden flex-1 py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-sm">
+                <button id="btn-stop-cam" onclick="stopScanner()" class="hidden flex-1 py-3 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-sm">
                   <i data-lucide="video-off" class="w-4 h-4"></i>
                   <span>Matikan Kamera</span>
                 </button>
@@ -1345,7 +1361,7 @@
               <!-- Input Manual / USB Barcode Scanner / Uji Cepat -->
               <div class="pt-3 border-t border-slate-100">
                 <label class="block text-xs font-semibold text-slate-600 mb-1.5">Input Token QR / Scanner USB / Simulasi Scan Cepat</label>
-                <form onsubmit="handleManualTokenSubmit(event)" class="flex gap-2">
+                <form onsubmit="handleManualTokenSubmit(event)" class="flex flex-wrap sm:flex-nowrap gap-2">
                   <input type="text" id="manual-qr-input" placeholder="Tempel Token QR (contoh: SMP-24001-XXXX) atau ketik NIS..."
                     class="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-primary-500 outline-none">
                   <button type="submit" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shrink-0">
@@ -1360,7 +1376,7 @@
           </div>
 
           <!-- Kolom Kanan: Hasil Scan & Counter Real-Time -->
-          <div class="lg:col-span-5 space-y-4">
+          <div class="lg:col-span-4 space-y-4">
             <!-- Counter Sudah vs Belum Scan -->
             <div class="grid grid-cols-2 gap-3">
               <div class="bg-emerald-600 text-white p-4 rounded-2xl shadow-sm">
@@ -1390,7 +1406,7 @@
                 <span class="text-xs font-bold text-slate-800">Riwayat Scan Terkini (${scanSession})</span>
                 <span class="text-[11px] text-slate-400">Otomatis diperbarui</span>
               </div>
-              <div id="recent-scan-list" class="divide-y divide-slate-100 max-h-64 overflow-y-auto">
+              <div id="recent-scan-list" class="divide-y divide-slate-100 max-h-80 overflow-y-auto">
                 ${recentScans.length === 0
                   ? '<div class="p-6 text-center text-xs text-slate-400">Belum ada data pemindaian pada sesi ini.</div>'
                   : recentScans.map(r => `
@@ -1423,9 +1439,23 @@
         const html5QrCode = new Html5Qrcode('qr-reader');
         APP_STATE.scanner.html5QrCode = html5QrCode;
 
+        // Area kotak scan dinamis (85% lebar x 75% tinggi area kamera) agar jauh lebih luas & mudah menangkap QR/Barcode
+        const dynamicQrBox = (viewfinderWidth, viewfinderHeight) => {
+          const width = Math.floor(viewfinderWidth * 0.85);
+          const height = Math.floor(viewfinderHeight * 0.78);
+          return {
+            width: Math.max(240, width),
+            height: Math.max(200, height)
+          };
+        };
+
         await html5QrCode.start(
           { facingMode: APP_STATE.scanner.facingMode },
-          { fps: 12, qrbox: { width: 220, height: 220 } },
+          {
+            fps: 15,
+            qrbox: dynamicQrBox,
+            disableFlip: false
+          },
           (decodedText) => {
             processScannedQrToken(decodedText);
           },
@@ -1437,7 +1467,7 @@
         document.getElementById('scan-laser-line')?.classList.remove('hidden');
         document.getElementById('btn-start-cam')?.classList.add('hidden');
         document.getElementById('btn-stop-cam')?.classList.remove('hidden');
-        showToast('Kamera aktif. Arahkan QR Code siswa ke kotak pemindai.', 'info');
+        showToast('Kamera aktif dengan area pemindai luas. Arahkan QR/Barcode siswa ke kamera.', 'info');
       } catch (err) {
         showToast('Tidak dapat mengakses kamera: ' + err, 'error');
       }
