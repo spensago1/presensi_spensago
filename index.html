@@ -1020,27 +1020,41 @@
     // =========================================================================
     function getTodayStr() {
       const now = new Date();
-      const offset = now.getTimezoneOffset() * 60000;
-      return new Date(now.getTime() - offset).toISOString().split('T')[0];
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).format(now);
     }
 
-    // Normalisasi string tanggal apa pun (ISO, timestamp, Date string) ke format YYYY-MM-DD
+    // Normalisasi string tanggal apa pun (ISO, timestamp, Date string) ke format YYYY-MM-DD (WIB)
     function normalizeDateStr(val) {
       if (!val) return '';
       const s = String(val).trim();
       if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-      if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
       const d = new Date(s);
       if (!isNaN(d.getTime())) {
-        const offset = d.getTimezoneOffset() * 60000;
-        return new Date(d.getTime() - offset).toISOString().split('T')[0];
+        return new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Asia/Jakarta',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit'
+        }).format(d);
       }
+      if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
       return s;
     }
 
     function getCurrentTimeStr() {
       const now = new Date();
-      return now.toTimeString().split(' ')[0]; // HH:MM:SS
+      return new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+      }).format(now).replace(/\./g, ':'); // HH:MM:SS WIB
     }
 
     function formatTanggalIndo(dateStr) {
