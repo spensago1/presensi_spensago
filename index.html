@@ -404,14 +404,15 @@
         semester: 'Ganjil/Genap',
         principalName: 'Yusron Supomo, S.Pd.Fis',
         principalNip: '19690821 199203 1 005',
-        scanStart: '06:00',
-        onTimeLimit: '07:15',
-        lateLimit: '07:30',
+        scanStart: '05:00',
+        onTimeLimit: '07:00',
+        lateLimit: '07:05',
         scanClose: '15:30',
         activeDays: [1, 2, 3, 4, 5], // Senin - Jumat
         holidays: ['2026-08-17', '2026-12-25']
       },
       // State Filter & Pagination
+      dashboardDate: '',
       studentFilter: { search: '', className: 'ALL', status: 'ALL', page: 1, perPage: 25 },
       qrCardFilter: { className: '7A', search: '' },
       recapFilter: { date: '', className: 'ALL', status: 'ALL', search: '' },
@@ -1023,6 +1024,20 @@
       return new Date(now.getTime() - offset).toISOString().split('T')[0];
     }
 
+    // Normalisasi string tanggal apa pun (ISO, timestamp, Date string) ke format YYYY-MM-DD
+    function normalizeDateStr(val) {
+      if (!val) return '';
+      const s = String(val).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+      const d = new Date(s);
+      if (!isNaN(d.getTime())) {
+        const offset = d.getTimezoneOffset() * 60000;
+        return new Date(d.getTime() - offset).toISOString().split('T')[0];
+      }
+      return s;
+    }
+
     function getCurrentTimeStr() {
       const now = new Date();
       return now.toTimeString().split(' ')[0]; // HH:MM:SS
@@ -1127,6 +1142,7 @@
     // =========================================================================
     function generateInitialSimulationData() {
       const today = getTodayStr();
+      APP_STATE.dashboardDate = today;
       APP_STATE.recapFilter.date = today;
       APP_STATE.reportFilter.date = today;
       APP_STATE.reportFilter.month = today.slice(0, 7);
@@ -1242,7 +1258,7 @@
             nis: String(a.nis),
             studentName: String(a.name || a.studentName),
             className: String(a.class || a.className),
-            date: String(a.date),
+            date: normalizeDateStr(a.date),
             session: String(a.session || 'Datang'),
             time: String(a.time),
             status: String(a.status),
@@ -1625,113 +1641,121 @@
     // =========================================================================
     // 6. MENU 1: DASHBOARD ADMIN & GURU
     // =========================================================================
+    function onDashboardDateChange(newDate) {
+      APP_STATE.dashboardDate = normalizeDateStr(newDate) || getTodayStr();
+      renderCurrentPage();
+    }
+
     function renderDashboard(container) {
-      const today = getTodayStr();
+      const selectedDate = normalizeDateStr(APP_STATE.dashboardDate) || getTodayStr();
+      const isToday = selectedDate === getTodayStr();
       const activeStudents = APP_STATE.students.filter(s => s.status === 'AKTIF');
       const totalSiswa = activeStudents.length;
-      const todayRecords = APP_STATE.attendance.filter(a => a.date === today && a.session === 'Datang');
+      const dateRecords = APP_STATE.attendance.filter(a => {
+        const recDate = normalizeDateStr(a.date);
+        const recSession = String(a.session || 'Datang').toLowerCase();
+        return recDate === selectedDate && recSession === 'datang';
+      });
 
-      const hadir = todayRecords.filter(r => r.status === 'HADIR').length;
-      const terlambat = todayRecords.filter(r => r.status === 'TERLAMBAT').length;
-      const izin = todayRecords.filter(r => r.status === 'IZIN').length;
-      const sakit = todayRecords.filter(r => r.status === 'SAKIT').length;
-      const dinas = todayRecords.filter(r => r.status === 'DINAS/KEGIATAN SEKOLAH').length;
-      const tercatatIds = new Set(todayRecords.map(r => r.nis));
-      const belumAtauAlpa = totalSiswa - tercatatIds.size + todayRecords.filter(r => r.status === 'ALPA').length;
+      const hadir = dateRecords.filter(r => r.status === 'HADIR').length;
+      const terlambat = dateRecords.filter(r => r.status === 'TERLAMBAT').length;
+      const izin = dateRecords.filter(r => r.status === 'IZIN').length;
+      const sakit = dateRecords.filter(r => r.status === 'SAKIT').length;
+      const dinas = dateRecords.filter(r => r.status === 'DINAS/KEGIATAN SEKOLAH').length;
+      const alpaExplicit = dateRecords.filter(r => r.status === 'ALPA').length;
+      const recordedCount = hadir + terlambat + izin + sakit + dinas + alpaExplicit;
+      const belumScan = Math.max(0, totalSiswa - recordedCount);
+      const totalAlpa = alpaExplicit + belumScan;
       const pctHadir = totalSiswa > 0 ? (((hadir + terlambat + dinas) / totalSiswa) * 100).toFixed(1) : '0.0';
 
       container.innerHTML = `
-        <!-- Header Info Tanggal -->
-        <div class="bg-gradient-to-r from-primary-800 to-blue-600 rounded-2xl p-6 text-white flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-lg shadow-primary-900/10">
+        <!-- Banner Header Dashboard -->
+        <div class="bg-gradient-to-r from-primary-800 via-primary-700 to-blue-600 rounded-3xl p-6 text-white shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div class="text-xs font-semibold uppercase tracking-wider text-blue-200">${APP_STATE.settings.schoolName} &bull; TA ${APP_STATE.settings.academicYear}</div>
-            <h2 class="text-xl sm:text-2xl font-extrabold mt-1">Rekap Kehadiran Hari Ini: ${formatTanggalIndo(today)}</h2>
-            <p class="text-xs sm:text-sm text-blue-100 mt-1">Batas tepat waktu: <strong>${APP_STATE.settings.onTimeLimit} WIB</strong> &bull; Batas terlambat: <strong>${APP_STATE.settings.lateLimit} WIB</strong></p>
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-[11px] font-semibold mb-2">
+              <i data-lucide="calendar" class="w-3.5 h-3.5"></i>
+              <span>${isToday ? 'Hari Ini' : 'Arsip Tanggal'} &bull; ${formatTanggalIndo(selectedDate)}</span>
+            </div>
+            <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight">Ringkasan Kehadiran ${APP_STATE.settings.schoolName}</h2>
+            <p class="text-blue-100 text-xs mt-1">Total <strong>${totalSiswa}</strong> siswa aktif &bull; Persentase kehadiran tanggal dipilih: <strong>${pctHadir}%</strong></p>
           </div>
-          <div class="flex items-center gap-3 shrink-0">
-            <div class="bg-white/15 backdrop-blur-md px-4 py-3 rounded-2xl border border-white/20 text-center">
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="bg-white/15 backdrop-blur-md px-3 py-2 rounded-2xl border border-white/20">
+              <label for="dashboard-date-picker" class="block text-[10px] text-blue-100 font-semibold uppercase mb-0.5">Pilih Tanggal</label>
+              <input type="date" id="dashboard-date-picker" value="${selectedDate}"
+                onchange="onDashboardDateChange(this.value)"
+                oninput="onDashboardDateChange(this.value)"
+                class="bg-white text-slate-800 text-xs font-bold px-2.5 py-1.5 rounded-xl outline-none cursor-pointer">
+            </div>
+            <div class="bg-white/15 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-white/20 text-center min-w-[100px]">
+              <div class="text-[10px] text-blue-100 font-semibold uppercase">Kehadiran</div>
               <div class="text-2xl font-extrabold">${pctHadir}%</div>
-              <div class="text-[11px] text-blue-100 font-medium">Kehadiran Hari Ini</div>
             </div>
-            <button onclick="navigateTo('scan')" class="px-4 py-3.5 rounded-2xl bg-white text-primary-800 hover:bg-blue-50 font-bold text-xs shadow-md transition flex items-center gap-2">
-              <i data-lucide="qr-code" class="w-4 h-4"></i>
-              <span>Buka Scanner</span>
-            </button>
           </div>
         </div>
 
-        <!-- 7 Kartu Statistik Utama -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3.5">
-          ${statCard('Total Siswa Aktif', totalSiswa, 'users', 'bg-blue-50 text-primary-700 border-blue-200')}
-          ${statCard('Hadir Tepat Waktu', hadir, 'user-check', 'bg-emerald-50 text-emerald-700 border-emerald-200')}
-          ${statCard('Terlambat', terlambat, 'clock', 'bg-amber-50 text-amber-700 border-amber-200')}
-          ${statCard('Izin', izin, 'file-text', 'bg-sky-50 text-sky-700 border-sky-200')}
-          ${statCard('Sakit', sakit, 'heart-pulse', 'bg-purple-50 text-purple-700 border-purple-200')}
-          ${statCard('Dinas / Lomba', dinas, 'award', 'bg-indigo-50 text-indigo-700 border-indigo-200')}
-          ${statCard('Alpa / Belum Scan', belumAtauAlpa, 'user-x', 'bg-rose-50 text-rose-700 border-rose-200')}
+        <!-- Kartu Statistik Harian -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+            <div class="text-[11px] font-semibold text-slate-500">Hadir</div>
+            <div class="text-2xl font-extrabold text-emerald-600 mt-1">${hadir}</div>
+            <div class="text-[10px] text-slate-400">Tepat waktu</div>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+            <div class="text-[11px] font-semibold text-slate-500">Terlambat</div>
+            <div class="text-2xl font-extrabold text-amber-500 mt-1">${terlambat}</div>
+            <div class="text-[10px] text-slate-400">&gt; ${APP_STATE.settings.onTimeLimit} WIB</div>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+            <div class="text-[11px] font-semibold text-slate-500">Izin</div>
+            <div class="text-2xl font-extrabold text-sky-600 mt-1">${izin}</div>
+            <div class="text-[10px] text-slate-400">Surat izin</div>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+            <div class="text-[11px] font-semibold text-slate-500">Sakit</div>
+            <div class="text-2xl font-extrabold text-purple-600 mt-1">${sakit}</div>
+            <div class="text-[10px] text-slate-400">Keterangan sakit</div>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+            <div class="text-[11px] font-semibold text-slate-500">Dinas / Kegiatan</div>
+            <div class="text-2xl font-extrabold text-indigo-600 mt-1">${dinas}</div>
+            <div class="text-[10px] text-slate-400">Tugas sekolah</div>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+            <div class="text-[11px] font-semibold text-slate-500">Alpa / Belum Scan</div>
+            <div class="text-2xl font-extrabold text-rose-600 mt-1">${totalAlpa}</div>
+            <div class="text-[10px] text-slate-400">Belum tercatat</div>
+          </div>
         </div>
 
-        <!-- Baris Grafik 1: Grafik Harian & Grafik Per Kelas -->
+        <!-- Baris Grafik -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div class="lg:col-span-5 bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-            <div class="flex items-center justify-between mb-4">
-              <div>
-                <h3 class="text-sm font-bold text-slate-800">Grafik Kehadiran Hari Ini</h3>
-                <p class="text-xs text-slate-500">Proporsi status kehadiran seluruh siswa</p>
-              </div>
-              <span class="px-2.5 py-1 rounded-lg bg-primary-50 text-primary-700 text-xs font-bold">${pctHadir}% Hadir</span>
-            </div>
-            <div class="h-64 flex items-center justify-center">
+          <div class="lg:col-span-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col">
+            <h3 class="text-sm font-bold text-slate-800">Komposisi Kehadiran</h3>
+            <p class="text-xs text-slate-500 mb-4">${formatTanggalIndo(selectedDate)}</p>
+            <div class="relative h-64 flex-1">
               <canvas id="chart-daily"></canvas>
             </div>
           </div>
-
-          <div class="lg:col-span-7 bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-            <div class="flex items-center justify-between mb-4">
-              <div>
-                <h3 class="text-sm font-bold text-slate-800">Grafik Kehadiran Per Kelas (${APP_STATE.classes.length} Rombel)</h3>
-                <p class="text-xs text-slate-500">Perbandingan siswa hadir vs tidak hadir/belum scan hari ini</p>
-              </div>
-            </div>
-            <div class="h-64">
+          <div class="lg:col-span-8 bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col">
+            <h3 class="text-sm font-bold text-slate-800">Kehadiran Per Kelas</h3>
+            <p class="text-xs text-slate-500 mb-4">Perbandingan hadir/terlambat vs belum scan tanggal ${formatTanggalIndo(selectedDate)}</p>
+            <div class="relative h-64 flex-1">
               <canvas id="chart-class"></canvas>
             </div>
           </div>
         </div>
 
-        <!-- Baris Grafik 2: Grafik Kehadiran Bulanan -->
+        <!-- Grafik Tren Bulanan -->
         <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <div class="flex items-center justify-between mb-4">
-            <div>
-              <h3 class="text-sm font-bold text-slate-800">Tren Persentase Kehadiran Bulanan (Tahun Pelajaran ${APP_STATE.settings.academicYear})</h3>
-              <p class="text-xs text-slate-500">Akumulasi persentase kehadiran efektif seluruh siswa per bulan</p>
-            </div>
-          </div>
-          <div class="h-64">
+          <h3 class="text-sm font-bold text-slate-800">Tren Persentase Kehadiran Bulanan</h3>
+          <p class="text-xs text-slate-500 mb-4">Dihitung otomatis dari data presensi nyata (Semester Juli – Desember)</p>
+          <div class="relative h-64">
             <canvas id="chart-monthly"></canvas>
           </div>
         </div>
       `;
 
-      renderDashboardCharts({ hadir, terlambat, izin, sakit, dinas, belumAtauAlpa }, todayRecords);
-    }
-
-    function statCard(label, value, icon, colorClasses) {
-      return `
-        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
-          <div class="flex items-center justify-between mb-2">
-            <span class="w-8 h-8 rounded-xl border flex items-center justify-center ${colorClasses}">
-              <i data-lucide="${icon}" class="w-4 h-4"></i>
-            </span>
-          </div>
-          <div>
-            <div class="text-2xl font-extrabold text-slate-900">${value}</div>
-            <div class="text-[11px] font-medium text-slate-500 mt-0.5 leading-tight">${label}</div>
-          </div>
-        </div>`;
-    }
-
-    function renderDashboardCharts(stats, todayRecords) {
       const ctxDaily = document.getElementById('chart-daily');
       if (ctxDaily) {
         APP_STATE.charts.daily = new Chart(ctxDaily, {
@@ -1739,8 +1763,8 @@
           data: {
             labels: ['Hadir', 'Terlambat', 'Izin', 'Sakit', 'Dinas', 'Alpa/Belum Scan'],
             datasets: [{
-              data: [stats.hadir, stats.terlambat, stats.izin, stats.sakit, stats.dinas, stats.belumAtauAlpa],
-              backgroundColor: ['#10b981', '#f59e0b', '#0ea5e9', '#a855f7', '#6366f1', '#f43f5e'],
+              data: [hadir, terlambat, izin, sakit, dinas, totalAlpa],
+              backgroundColor: ['#10b981', '#f59e0b', '#0284c7', '#9333ea', '#4f46e5', '#e11d48'],
               borderWidth: 2,
               borderColor: '#ffffff'
             }]
@@ -1748,7 +1772,8 @@
           options: {
             responsive: true,
             maintainAspectRatio: false,
-            plugins: { legend: { position: 'right', labels: { boxWidth: 12, font: { size: 11 } } } }
+            cutout: '62%',
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } }
           }
         });
       }
@@ -1757,7 +1782,7 @@
       if (ctxClass) {
         const classLabels = APP_STATE.classes.map(c => c.name);
         const hadirPerClass = classLabels.map(cls => {
-          return todayRecords.filter(r => r.className === cls && (r.status === 'HADIR' || r.status === 'TERLAMBAT' || r.status === 'DINAS/KEGIATAN SEKOLAH')).length;
+          return dateRecords.filter(r => r.className === cls && (r.status === 'HADIR' || r.status === 'TERLAMBAT' || r.status === 'DINAS/KEGIATAN SEKOLAH')).length;
         });
         const tidakHadirPerClass = classLabels.map((cls, i) => {
           const totalInClass = APP_STATE.students.filter(s => s.className === cls && s.status === 'AKTIF').length;
