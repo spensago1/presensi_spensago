@@ -379,12 +379,13 @@
     // 1. STATE GLOBAL & KONFIGURASI AWAL
     // =========================================================================
     const GDRIVE_URL_STORAGE_KEY = 'smp_presensi_gdrive_webapp_url';
+    const DEFAULT_GDRIVE_URL = 'https://script.google.com/macros/s/AKfycbxKogr2xwwfuWP9dG-YmuHFKuuLsamILEdS_TF-0BQQ_hXHkMipANCONYdXKWtk-L4/exec';
 
     const APP_STATE = {
       currentUser: null, // { id, name, email, role: 'admin' | 'guru' }
       currentPage: 'dashboard',
       dbMode: 'simulation', // 'simulation' | 'gdrive'
-      gdriveUrl: localStorage.getItem(GDRIVE_URL_STORAGE_KEY) || '',
+      gdriveUrl: localStorage.getItem(GDRIVE_URL_STORAGE_KEY) || DEFAULT_GDRIVE_URL,
       
       // Data Inti (Menampung data asli siswa & rekap presensi)
       students: [],
@@ -1182,61 +1183,10 @@
       // Pastikan seluruh kelas dari data siswa terdaftar
       rebuildClassesFromStudents();
 
-      // Generate Riwayat Presensi 7 Hari Terakhir (termasuk hari ini)
+      // Kosongkan riwayat presensi (bersih dari data sampel/ujicoba)
       APP_STATE.attendance = [];
-      for (let d = 6; d >= 0; d--) {
-        const dt = new Date(Date.now() - d * 86400000);
-        const dayOfWeek = dt.getDay();
-        if (dayOfWeek === 0 || dayOfWeek === 6) continue;
-        const dateStr = new Date(dt.getTime() - dt.getTimezoneOffset() * 60000).toISOString().split('T')[0];
 
-        APP_STATE.students.forEach((stu, idx) => {
-          const hash = (idx * 17 + d * 31) % 100;
-          if (d === 0 && hash >= 93) return; // Sebagian belum scan pada hari berjalan
-
-          let status = 'HADIR';
-          let time = `06:${String(35 + (idx % 38)).padStart(2, '0')}:${String((idx * 7) % 60).padStart(2, '0')}`;
-          let note = '';
-
-          if (hash >= 82 && hash < 90) {
-            status = 'TERLAMBAT';
-            time = `07:${String(16 + (idx % 28)).padStart(2, '0')}:${String((idx * 3) % 60).padStart(2, '0')}`;
-          } else if (hash >= 90 && hash < 93) {
-            status = 'IZIN';
-            time = '07:00:00';
-            note = 'Izin urusan keluarga';
-          } else if (hash >= 93 && hash < 96) {
-            status = 'SAKIT';
-            time = '07:00:00';
-            note = 'Surat keterangan dokter';
-          } else if (hash >= 96 && hash < 98) {
-            status = 'DINAS/KEGIATAN SEKOLAH';
-            time = '07:00:00';
-            note = 'Lomba OSN Tingkat Kabupaten';
-          } else if (hash >= 98) {
-            status = 'ALPA';
-            time = '-';
-            note = 'Tanpa keterangan';
-          }
-
-          APP_STATE.attendance.push({
-            id: `${dateStr}_Datang_${stu.nis}`,
-            studentId: stu.id,
-            nis: stu.nis,
-            studentName: stu.name,
-            className: stu.className,
-            date: dateStr,
-            session: 'Datang',
-            time,
-            status,
-            note,
-            recordedBy: 'Sistem Otomatis',
-            timestamp: `${dateStr}T${time === '-' ? '08:35:00' : time}`
-          });
-        });
-      }
-
-      addActivityLog('INISIALISASI SISTEM', `Memuat ${APP_STATE.students.length} data asli siswa dan riwayat presensi 7 hari terakhir.`);
+      addActivityLog('INISIALISASI SISTEM', `Memuat ${APP_STATE.students.length} data asli siswa. Database presensi bersih (0 sampel).`);
     }
 
     // =========================================================================
@@ -1837,13 +1787,27 @@
 
       const ctxMonthly = document.getElementById('chart-monthly');
       if (ctxMonthly) {
+        const monthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+        const semesterMonths = [6, 7, 8, 9, 10, 11]; // Juli - Desember
+        const monthlyLabels = semesterMonths.map(m => monthNames[m]);
+        const activeCount = APP_STATE.students.filter(s => s.status === 'AKTIF').length;
+
+        const monthlyData = semesterMonths.map(mIdx => {
+          const monthPrefix = `-${String(mIdx + 1).padStart(2, '0')}-`;
+          const recs = APP_STATE.attendance.filter(a => a.date && a.date.includes(monthPrefix) && a.session === 'Datang');
+          if (recs.length === 0 || activeCount === 0) return 0;
+          const uniqueDays = new Set(recs.map(r => r.date)).size;
+          const hadirCount = recs.filter(r => r.status === 'HADIR' || r.status === 'TERLAMBAT' || r.status === 'DINAS/KEGIATAN SEKOLAH').length;
+          return parseFloat(Math.min(100, (hadirCount / (activeCount * uniqueDays)) * 100).toFixed(1));
+        });
+
         APP_STATE.charts.monthly = new Chart(ctxMonthly, {
           type: 'line',
           data: {
-            labels: ['Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'],
+            labels: monthlyLabels,
             datasets: [{
               label: 'Persentase Kehadiran (%)',
-              data: [96.4, 95.8, 97.1, 96.2, 95.5, 96.8],
+              data: monthlyData,
               borderColor: '#2563eb',
               backgroundColor: 'rgba(37, 99, 235, 0.12)',
               fill: true,
@@ -1856,7 +1820,7 @@
             responsive: true,
             maintainAspectRatio: false,
             scales: {
-              y: { min: 80, max: 100, ticks: { callback: v => v + '%' } }
+              y: { min: 0, max: 100, ticks: { callback: v => v + '%' } }
             },
             plugins: { legend: { display: false } }
           }
@@ -3733,6 +3697,7 @@
 
       // Cek apakah URL Google Drive Web App sudah tersimpan sebelumnya
       if (APP_STATE.gdriveUrl) {
+        localStorage.setItem(GDRIVE_URL_STORAGE_KEY, APP_STATE.gdriveUrl);
         connectToGoogleDrive(APP_STATE.gdriveUrl, true);
       } else {
         updateDbStatusUI();
