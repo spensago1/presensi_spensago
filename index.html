@@ -3161,11 +3161,79 @@
           </div>
         </div>
 
+        <!-- Grafik Tren Kehadiran Tiap Kelas -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 class="text-sm font-bold text-slate-800">Grafik Tren Kehadiran Tiap Kelas</h3>
+              <p class="text-xs text-slate-500">Perbandingan persentase kehadiran (%) antar kelas pada periode ${formatTanggalIndo(start)} s.d. ${formatTanggalIndo(end)}</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-primary-50 text-primary-700 text-[11px] font-bold self-start sm:self-auto">
+              Otomatis sesuai filter
+            </span>
+          </div>
+          <div class="relative h-64">
+            <canvas id="chart-report-class-trend"></canvas>
+          </div>
+        </div>
+
         <!-- Tabel Laporan -->
         <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
           ${rf.type === 'class_pct' ? renderClassSummaryReportTable(rows) : renderStudentReportTable(rows)}
         </div>
       `;
+
+      // Render Grafik Tren Kehadiran Tiap Kelas
+      const ctxReportClass = document.getElementById('chart-report-class-trend');
+      if (ctxReportClass) {
+        const classNames = rf.className === 'ALL'
+          ? APP_STATE.classes.map(c => c.name)
+          : [rf.className];
+
+        const classAvgPcts = classNames.map(cls => {
+          const list = rows.filter(r => r.className === cls);
+          if (!list.length) return 0;
+          const avg = list.reduce((acc, x) => acc + x.pct, 0) / list.length;
+          return parseFloat(avg.toFixed(1));
+        });
+
+        APP_STATE.charts.reportClassTrend = new Chart(ctxReportClass, {
+          type: 'bar',
+          data: {
+            labels: classNames.map(c => 'Kelas ' + c),
+            datasets: [{
+              label: 'Persentase Kehadiran (%)',
+              data: classAvgPcts,
+              backgroundColor: classAvgPcts.map(v => v >= 90 ? '#10b981' : v >= 75 ? '#3b82f6' : v > 0 ? '#f59e0b' : '#cbd5e1'),
+              borderRadius: 6,
+              maxBarThickness: 42
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              y: {
+                min: 0,
+                max: 100,
+                ticks: { callback: v => v + '%', font: { size: 10 } }
+              },
+              x: {
+                grid: { display: false },
+                ticks: { font: { size: 10 } }
+              }
+            },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: ctx => `Kehadiran: ${ctx.parsed.y}%`
+                }
+              }
+            }
+          }
+        });
+      }
     }
 
     function renderStudentReportTable(rows) {
